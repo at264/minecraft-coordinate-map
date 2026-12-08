@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#263b53">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="座標マップ">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Minecraft 座標マップ</title>
+<style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN",Meiryo,sans-serif;color:#203047;background:#f2f5f8}
+*{box-sizing:border-box}body{margin:0}header{background:#263b53;color:white;padding:14px 16px;font-weight:700;font-size:19px}
+main{max-width:1100px;margin:auto;padding:12px;display:grid;gap:12px}
+.panel{background:white;border-radius:14px;padding:13px;box-shadow:0 2px 9px #172b4414}
+h2{font-size:16px;margin:0 0 10px}label{font-size:13px;color:#526174;display:block;margin:7px 0 4px}
+input,select,textarea,button{font:inherit}input,select,textarea{width:100%;padding:9px;border:1px solid #cbd5df;border-radius:8px;background:white;min-width:0}
+button{border:0;border-radius:9px;padding:9px 12px;background:#315d88;color:white;font-weight:600}
+button.secondary{background:#e8edf2;color:#263b53}button.danger{background:#a94444}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:1}
+.formgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#mapwrap{overflow:hidden;border:1px solid #cbd5df;border-radius:10px;background:#fff;touch-action:none}
+canvas{display:block;width:100%;height:auto;touch-action:none}
+.small{font-size:12px;color:#64748b}.point{border-top:1px solid #e5eaf0;padding:9px 0}.point:first-child{border-top:0}
+.point strong{font-size:14px}.point .actions{display:flex;gap:5px;margin-top:6px}.point .actions button{font-size:12px;padding:6px 9px}
+input[type=range]{padding:0}.inline{display:flex;align-items:center;gap:8px}.inline input{width:auto}
+@media(min-width:800px){main{grid-template-columns:340px 1fr;align-items:start} .mapcol{grid-column:2;grid-row:1 / span 2}.side{grid-column:1}}
+</style>
+</head>
+<body>
+<header>🧭 Minecraft 座標マップ</header>
+<main>
+<section class="side">
+<div class="panel">
+<h2>地点を追加・編集</h2>
+<input type="hidden" id="editId">
+<label>地点名</label><input id="name" placeholder="例：拠点">
+<div class="formgrid">
+<div><label>アイコン</label><select id="icon"><option value="">なし</option><option>📍</option><option>🏠</option><option>⛏️</option><option>🌳</option><option>🏰</option><option>🚪</option><option>💎</option><option>🔥</option><option>⭐</option><option>⚑</option></select></div>
+<div><label>X座標</label><input id="x" type="number" step="any" value="0"></div>
+<div><label>Y座標（高さ）</label><input id="y" type="number" step="any" placeholder="任意"></div>
+</div>
+<label>Z座標</label><input id="z" type="number" step="any" value="0">
+<label>メモ</label><textarea id="note" rows="2" placeholder="任意"></textarea>
+<label>写真（任意）</label><input id="photo" type="file" accept="image/*">
+<div class="row" style="margin-top:10px"><button id="save">地点を追加</button><button class="secondary" id="cancel">入力クリア</button></div>
+</div>
+<div class="panel" style="margin-top:12px">
+<h2>表示設定</h2>
+<div class="row"><div><label>経路の色</label><input id="lineColor" type="color" value="#e05b45"></div><div><label>線の太さ</label><input id="lineWidth" type="number" min="1" max="20" value="4"></div></div>
+<label class="inline"><input id="connect" type="checkbox" checked> 地点をリスト順につなぐ</label>
+<label>マスの大きさ（ピクセル）</label>
+<div class="row"><input id="scaleRange" type="range" min="1" max="100" value="30"><input id="scaleNum" type="number" min="1" max="100" value="30" style="max-width:85px"></div>
+<div class="row"><button class="secondary" id="fit">全地点を表示</button><button class="secondary" id="origin">原点を中央に</button><button class="secondary" id="reset">表示リセット</button></div>
+<p class="small">地図はドラッグで移動、2本指で拡大・縮小できます。</p>
+</div>
+<div class="panel" style="margin-top:12px">
+<h2>データ</h2>
+<div class="row"><button class="secondary" id="png">PNG保存</button><button class="secondary" id="jpg">JPEG保存</button></div>
+<div class="row" style="margin-top:7px"><button class="secondary" id="jsonOut">JSON書き出し</button><label class="secondary" style="padding:9px;border-radius:9px;text-align:center;color:#263b53;font-weight:600">JSON読み込み<input id="jsonIn" type="file" accept="application/json" hidden></label></div>
+<p class="small">地点データはこのブラウザに自動保存されます。大切なデータはJSONでもバックアップしてください。</p>
+</div>
+</section>
+<section class="mapcol panel">
+<h2>マップ（X / Z）</h2>
+<div id="mapwrap"><canvas id="map" width="900" height="650"></canvas></div>
+<p class="small">X：右がプラス／左がマイナス　・　Z：下がプラス／上がマイナス<br>1マス＝100座標。Yは高さ情報として保存されます。</p>
+</section>
+<section class="panel">
+<h2>地点一覧（上から順に経路を接続）</h2><div id="points"></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id), canvas=$('map'),ctx=canvas.getContext('2d');
+let points=JSON.parse(localStorage.getItem('mcmap_points')||'[]');
+let scale=30, ox=450, oy=325, pointers=new Map(), gesture=null, photoData=null;
+const saveData=()=>localStorage.setItem('mcmap_points',JSON.stringify(points));
+const worldToScreen=(x,z)=>({x:ox+x/100*scale,y:oy+z/100*scale});
+function draw(){
+ ctx.clearRect(0,0,900,650);ctx.fillStyle='#fff';ctx.fillRect(0,0,900,650);
+ const step=scale, startX=((ox%step)+step)%step, startY=((oy%step)+step)%step;
+ ctx.lineWidth=1;ctx.strokeStyle='#e7edf2';ctx.beginPath();
+ for(let x=startX;x<900;x+=step){ctx.moveTo(x,0);ctx.lineTo(x,650)}
+ for(let y=startY;y<650;y+=step){ctx.moveTo(0,y);ctx.lineTo(900,y)}ctx.stroke();
+ ctx.strokeStyle='#7b8794';ctx.lineWidth=1.8;ctx.beginPath();ctx.moveTo(ox,0);ctx.lineTo(ox,650);ctx.moveTo(0,oy);ctx.lineTo(900,oy);ctx.stroke();
+ ctx.fillStyle='#607080';ctx.font='12px sans-serif';ctx.fillText('X=0',ox+5,14);ctx.fillText('Z=0',5,oy-6);
+ if($('connect').checked&&points.length>1){ctx.strokeStyle=$('lineColor').value;ctx.lineWidth=Math.max(1,+$('lineWidth').value||1);ctx.lineJoin='round';ctx.beginPath();points.forEach((p,i)=>{let q=worldToScreen(p.x,p.z);i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y)});ctx.stroke()}
+ points.forEach((p,i)=>{let q=worldToScreen(p.x,p.z);ctx.beginPath();ctx.fillStyle='#fff';ctx.strokeStyle='#294d70';ctx.lineWidth=2;ctx.arc(q.x,q.y,10,0,Math.PI*2);ctx.fill();ctx.stroke();if(p.icon){ctx.font='16px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(p.icon,q.x,q.y)}else{ctx.fillStyle='#294d70';ctx.beginPath();ctx.arc(q.x,q.y,3,0,Math.PI*2);ctx.fill()}ctx.textAlign='left';ctx.textBaseline='alphabetic';ctx.font='12px sans-serif';ctx.fillStyle='#172b44';ctx.fillText(p.name||`地点${i+1}`,q.x+13,q.y-11)})
+}
+function renderList(){
+ $('points').innerHTML=points.length?'':'<p class="small">まだ地点がありません。</p>';
+ points.forEach((p,i)=>{const d=document.createElement('div');d.className='point';d.innerHTML=`<strong>${p.icon||'•'} ${escapeHtml(p.name||'名称未設定')}</strong><div class="small">X ${p.x} / Y ${p.y??'—'} / Z ${p.z}${p.note?'<br>'+escapeHtml(p.note):''}</div><div class="actions"><button class="secondary" data-act="edit">編集</button><button class="secondary" data-act="up">↑</button><button class="secondary" data-act="down">↓</button><button class="danger" data-act="del">削除</button></div>`;d.querySelectorAll('button').forEach(b=>b.onclick=()=>{let a=b.dataset.act;if(a==='edit')editPoint(i);if(a==='del'){points.splice(i,1);changed()}if(a==='up'&&i>0){[points[i-1],points[i]]=[points[i],points[i-1]];changed()}if(a==='down'&&i<points.length-1){[points[i+1],points[i]]=[points[i],points[i+1]];changed()}});$('points').appendChild(d)})
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function changed(){saveData();renderList();draw()}
+function editPoint(i){let p=points[i];$('editId').value=p.id;$('name').value=p.name;$('icon').value=p.icon;$('x').value=p.x;$('y').value=p.y??'';$('z').value=p.z;$('note').value=p.note||'';$('save').textContent='変更を保存';photoData=p.photo||null;window.scrollTo({top:0,behavior:'smooth'})}
+$('save').onclick=()=>{let name=$('name').value.trim();if(!name){alert('地点名を入力してね');return}let p={id:$('editId').value||String(Date.now()),name,icon:$('icon').value,x:Number($('x').value),y:$('y').value===''?null:Number($('y').value),z:Number($('z').value),note:$('note').value,photo:photoData};let i=points.findIndex(v=>v.id===p.id);i>=0?points[i]=p:points.push(p);clearForm();changed()};
+function clearForm(){['editId','name','y','note'].forEach(k=>$(k).value='');$('x').value=0;$('z').value=0;$('icon').value='';$('photo').value='';$('save').textContent='地点を追加';photoData=null}
+$('cancel').onclick=clearForm;
+$('photo').onchange=e=>{let f=e.target.files[0];if(f){let r=new FileReader();r.onload=()=>photoData=r.result;r.readAsDataURL(f)}};
+function syncScale(v){scale=Math.max(1,Math.min(100,+v||1));$('scaleRange').value=scale;$('scaleNum').value=scale;draw()}
+$('scaleRange').oninput=e=>syncScale(e.target.value);$('scaleNum').onchange=e=>syncScale(e.target.value);
+['lineColor','lineWidth','connect'].forEach(id=>$(id).addEventListener('input',draw));
+$('origin').onclick=()=>{ox=450;oy=325;draw()};$('reset').onclick=()=>{scale=30;ox=450;oy=325;syncScale(scale)};
+$('fit').onclick=()=>{if(!points.length){$('origin').click();return}let xs=points.map(p=>p.x),zs=points.map(p=>p.z),minx=Math.min(...xs),maxx=Math.max(...xs),minz=Math.min(...zs),maxz=Math.max(...zs);let span=Math.max(maxx-minx,maxz-minz,100);syncScale(Math.max(1,Math.min(100,Math.floor(560/(span/100+2)))));ox=450-(minx+maxx)/2/100*scale;oy=325-(minz+maxz)/2/100*scale;draw()};
+function pos(e){let r=canvas.getBoundingClientRect();return{x:(e.clientX-r.left)*900/r.width,y:(e.clientY-r.top)*650/r.height}}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,pos(e));if(pointers.size===1)gesture={type:'pan',last:pos(e)};else if(pointers.size===2){let a=[...pointers.values()];gesture={type:'pinch',d:dist(a[0],a[1]),scale,mid:{x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2}}}};
+canvas.onpointermove=e=>{if(!pointers.has(e.pointerId))return;pointers.set(e.pointerId,pos(e));if(pointers.size===1&&gesture?.type==='pan'){let q=pos(e);ox+=q.x-gesture.last.x;oy+=q.y-gesture.last.y;gesture.last=q;draw()}else if(pointers.size===2&&gesture?.type==='pinch'){let a=[...pointers.values()],d=dist(a[0],a[1]),mid={x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2};let next=Math.max(1,Math.min(100,gesture.scale*d/Math.max(1,gesture.d)));let ratio=next/scale;ox=mid.x-(mid.x-ox)*ratio;oy=mid.y-(mid.y-oy)*ratio;syncScale(next)}};
+function endPointer(e){pointers.delete(e.pointerId);if(!pointers.size)gesture=null;else if(pointers.size===1){let q=[...pointers.values()][0];gesture={type:'pan',last:q}}}
+canvas.onpointerup=endPointer;canvas.onpointercancel=endPointer;
+function download(blob,name){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+$('png').onclick=()=>canvas.toBlob(b=>download(b,'minecraft-coordinate-map.png'));
+$('jpg').onclick=()=>canvas.toBlob(b=>download(b,'minecraft-coordinate-map.jpg'),'image/jpeg',.92);
+$('jsonOut').onclick=()=>download(new Blob([JSON.stringify({points,settings:{scale,ox,oy,lineColor:$('lineColor').value,lineWidth:$('lineWidth').value,connect:$('connect').checked}},null,2)],{type:'application/json'}),'minecraft-coordinate-map.json');
+$('jsonIn').onchange=e=>{let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let d=JSON.parse(r.result);points=Array.isArray(d)?d:d.points;changed();alert('読み込みました')}catch(_){alert('JSONファイルを読み込めませんでした')}};r.readAsText(f);e.target.value=''};
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(()=>{}));
+renderList();draw();
+</script>
+</body></html>
